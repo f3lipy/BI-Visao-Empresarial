@@ -1,0 +1,6 @@
+{
+  "name": "BI Visão Empresarial",
+  "description": "Plataforma de Business Intelligence interativa com painéis dinâmicos, filtragem cruzada, visualização de dados, importação CSV/JSON e modelagem relacional.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
