@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil profissional privado do advogado autenticado.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "oab": { "type": "string", "maxLength": 40 },
+        "firmName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "city": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "email", "createdAt", "updatedAt"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Cliente pessoa física ou jurídica pertencente ao usuário.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "type": { "type": "string", "enum": ["PF", "PJ"] },
+        "document": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "city": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 2 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "type", "createdAt", "updatedAt"]
+    },
+    "LegalCase": {
+      "title": "LegalCase",
+      "description": "Processo judicial ou administrativo pertencente ao usuário.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cnj": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "opposingParty": { "type": "string", "maxLength": 160 },
+        "area": { "type": "string", "enum": ["Cível", "Trabalhista", "Família", "Tributário", "Criminal", "Empresarial", "Previdenciário"] },
+        "court": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["Em andamento", "Aguardando julgamento", "Suspenso", "Arquivado"] },
+        "value": { "type": "number" },
+        "responsible": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "updates": { "type": "array", "description": "Lista limitada a 50 andamentos do processo." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "cnj", "title", "area", "status", "value", "updates", "createdAt", "updatedAt"]
+    },
+    "AgendaEvent": {
+      "title": "AgendaEvent",
+      "description": "Audiência, reunião, atendimento ou diligência na agenda do usuário.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "type": { "type": "string", "enum": ["Audiência", "Reunião", "Atendimento", "Diligência", "Sustentação"] },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "startTime": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "endTime": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "modality": { "type": "string", "enum": ["Presencial", "Virtual", "Telefone"] },
+        "location": { "type": "string", "maxLength": 300 },
+        "caseId": { "type": "string", "maxLength": 128 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Agendado", "Concluído", "Cancelado"] },
+        "notes": { "type": "string", "maxLength": 3000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "type", "date", "startTime", "endTime", "modality", "status", "createdAt", "updatedAt"]
+    },
+    "Deadline": {
+      "title": "Deadline",
+      "description": "Prazo processual pertencente ao usuário.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "dueDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "baseDate": { "type": "string", "maxLength": 10 },
+        "daysCount": { "type": "number" },
+        "countType": { "type": "string", "enum": ["business", "calendar"] },
+        "priority": { "type": "string", "enum": ["Fatal", "Alta", "Normal"] },
+        "caseId": { "type": "string", "maxLength": 128 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "completed": { "type": "boolean" },
+        "completedAt": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 3000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "dueDate", "priority", "completed", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfil privado e dados do escritório do usuário autenticado."
+    },
+    "/users/{userId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Carteira privada de clientes do usuário."
+    },
+    "/users/{userId}/cases/{caseId}": {
+      "schema": { "$ref": "#/entities/LegalCase" },
+      "description": "Processos judiciais privados do usuário."
+    },
+    "/users/{userId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/AgendaEvent" },
+      "description": "Compromissos e audiências privados do usuário."
+    },
+    "/users/{userId}/deadlines/{deadlineId}": {
+      "schema": { "$ref": "#/entities/Deadline" },
+      "description": "Prazos processuais privados do usuário."
+    }
+  }
+}

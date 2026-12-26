@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
+  Calculator,
   Database,
   Download,
   GitBranch,
@@ -8,6 +9,7 @@ import {
   LogOut,
   MailCheck,
   Plus,
+  Scale,
   SlidersHorizontal,
   TableProperties,
   Upload,
@@ -40,6 +42,10 @@ import { AuthScreen } from './components/AuthScreen';
 import { ImportModal } from './components/ImportModal';
 import { ExportModal } from './components/ExportModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { JuridicoApp } from './juridico/JuridicoApp';
+import { ContabilApp } from './contabil/ContabilApp';
+import { AssistantWidget, type AssistantModule } from './components/AssistantWidget';
+import { buildEmpresarialSummary } from './utils/assistantContext';
 import {
   auth,
   mapFirebaseAuthError,
@@ -113,7 +119,43 @@ export default function App() {
   const [showMobileInspector, setShowMobileInspector] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const resolveSystemFromHash = (): 'empresarial' | 'juridico' | 'contabil' => {
+    if (typeof window === 'undefined') return 'empresarial';
+    if (window.location.hash.startsWith('#/juridico')) return 'juridico';
+    if (window.location.hash.startsWith('#/contabil')) return 'contabil';
+    return 'empresarial';
+  };
+
+  const [activeSystem, setActiveSystem] = useState<'empresarial' | 'juridico' | 'contabil'>(
+    resolveSystemFromHash
+  );
   const [toast, setToast] = useState<string | null>(null);
+  const juridicoSummaryRef = useRef<(() => string) | null>(null);
+  const contabilSummaryRef = useRef<(() => string) | null>(null);
+
+  const registerJuridicoProvider = useCallback((fn: () => string) => {
+    juridicoSummaryRef.current = fn;
+  }, []);
+  const registerContabilProvider = useCallback((fn: () => string) => {
+    contabilSummaryRef.current = fn;
+  }, []);
+
+  const openSystem = (next: 'empresarial' | 'juridico' | 'contabil') => {
+    setActiveSystem(next);
+    const targetHash =
+      next === 'juridico' ? '#/juridico' : next === 'contabil' ? '#/contabil' : '#/';
+    if (typeof window !== 'undefined' && window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+  };
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      setActiveSystem(resolveSystemFromHash());
+    };
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
+  }, []);
 
   // Sync active Firebase Auth session (preserving explicit local demo session)
   useEffect(() => {
@@ -658,6 +700,24 @@ export default function App() {
     }
   };
 
+  const getAssistantContext = useCallback((): string => {
+    if (activeSystem === 'juridico') {
+      return juridicoSummaryRef.current ? juridicoSummaryRef.current() : '';
+    }
+    if (activeSystem === 'contabil') {
+      return contabilSummaryRef.current ? contabilSummaryRef.current() : '';
+    }
+    if (session) {
+      return buildEmpresarialSummary(
+        workspace,
+        fullyFilteredRows,
+        joinedColumns,
+        crossFilters
+      );
+    }
+    return '';
+  }, [activeSystem, session, workspace, fullyFilteredRows, joinedColumns, crossFilters]);
+
   if (!authReady) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[#0F172A] text-white">
@@ -671,17 +731,128 @@ export default function App() {
     );
   }
 
+  const isShowingEntryScreen = !session;
+
+  const assistantModule: AssistantModule =
+    activeSystem === 'juridico'
+      ? 'juridico'
+      : activeSystem === 'contabil'
+      ? 'contabil'
+      : session
+      ? 'empresarial'
+      : 'auth';
+
+  const assistantNode = (
+    <AssistantWidget
+      activeModule={assistantModule}
+      getContextSummary={getAssistantContext}
+      bottomOffsetClass={
+        isShowingEntryScreen
+          ? 'bottom-[82px] md:bottom-[68px]'
+          : activeSystem === 'empresarial'
+          ? 'bottom-[74px] md:bottom-[50px]'
+          : 'bottom-[74px] md:bottom-[20px]'
+      }
+    />
+  );
+
+  if (activeSystem === 'juridico') {
+    if (!session) {
+      return (
+        <div className="min-h-dvh w-full overflow-x-hidden bg-[#1f242e]">
+          <AuthScreen
+            variant="juridico"
+            initialMode={authMode}
+            onAuthenticated={(nextSession, notice) => {
+              setSession(nextSession);
+              setShowAccountMenu(false);
+              if (notice) showNotice(notice);
+            }}
+            onOpenEmpresarial={() => openSystem('empresarial')}
+            onOpenContabil={() => openSystem('contabil')}
+          />
+          {assistantNode}
+        </div>
+      );
+    }
+
+    return (
+      <>
+        <JuridicoApp
+          session={session}
+          isDemo={isDemoAccount(session)}
+          onBackToEmpresarial={() => openSystem('empresarial')}
+          onOpenContabil={() => openSystem('contabil')}
+          onRegisterContextProvider={registerJuridicoProvider}
+          onRequestAuth={(mode = 'login') => {
+            setAuthMode(mode);
+            void handleSignOut(mode);
+          }}
+          onSignOut={() => {
+            void handleSignOut('login');
+          }}
+        />
+        {assistantNode}
+      </>
+    );
+  }
+
+  if (activeSystem === 'contabil') {
+    if (!session) {
+      return (
+        <div className="min-h-dvh w-full overflow-x-hidden bg-[#132322]">
+          <AuthScreen
+            variant="contabil"
+            initialMode={authMode}
+            onAuthenticated={(nextSession, notice) => {
+              setSession(nextSession);
+              setShowAccountMenu(false);
+              if (notice) showNotice(notice);
+            }}
+            onOpenEmpresarial={() => openSystem('empresarial')}
+            onOpenJuridico={() => openSystem('juridico')}
+          />
+          {assistantNode}
+        </div>
+      );
+    }
+
+    return (
+      <>
+        <ContabilApp
+          session={session}
+          isDemo={isDemoAccount(session)}
+          onBackToEmpresarial={() => openSystem('empresarial')}
+          onOpenJuridico={() => openSystem('juridico')}
+          onRegisterContextProvider={registerContabilProvider}
+          onRequestAuth={(mode = 'login') => {
+            setAuthMode(mode);
+            void handleSignOut(mode);
+          }}
+          onSignOut={() => {
+            void handleSignOut('login');
+          }}
+        />
+        {assistantNode}
+      </>
+    );
+  }
+
   if (!session) {
     return (
       <div className="min-h-dvh w-full overflow-x-hidden bg-[#0F172A]">
         <AuthScreen
+          variant="empresarial"
           initialMode={authMode}
           onAuthenticated={(nextSession, notice) => {
             setSession(nextSession);
             setShowAccountMenu(false);
             if (notice) showNotice(notice);
           }}
+          onOpenJuridico={() => openSystem('juridico')}
+          onOpenContabil={() => openSystem('contabil')}
         />
+        {assistantNode}
       </div>
     );
   }
@@ -763,7 +934,7 @@ export default function App() {
               </>
             )}
 
-            <PWAInstallButton variant="header" className="hidden xl:inline-flex" />
+            <PWAInstallButton variant="header" />
 
             <button
               type="button"
@@ -961,18 +1132,28 @@ export default function App() {
             );
           })}
 
-          {canEdit && (
-            <div className="mt-auto pt-2 border-t border-neutral-100 w-10 flex flex-col items-center">
+          <div className="mt-auto pt-2 border-t border-neutral-100 w-12 flex flex-col items-center gap-1">
+            {canEdit && (
               <button
                 type="button"
                 onClick={() => setShowImport(true)}
                 title="Trocar ou importar base de dados"
-                className="w-10 h-10 rounded-md flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 transition-colors"
+                className="w-12 h-9 rounded-md flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 transition-colors"
               >
                 <Database className="w-4 h-4" />
               </button>
-            </div>
-          )}
+            )}
+            <button
+              type="button"
+              onClick={() => openSystem('juridico')}
+              title="Abrir BI Visão Jurídica"
+              aria-label="Abrir BI Visão Jurídica"
+              className="w-14 py-1.5 rounded-md flex flex-col items-center justify-center gap-1 text-[10px] font-medium text-neutral-600 hover:text-amber-900 hover:bg-amber-50 transition-colors"
+            >
+              <Scale className="w-4 h-4" />
+              <span>Jurídico</span>
+            </button>
+          </div>
         </nav>
 
         {/* Active View Content */}
@@ -1039,10 +1220,24 @@ export default function App() {
         )}
       </div>
 
+      {/* Desktop/Tablet slim bottom bar: anchors BI Visão Contábil strictly in the bottom-right corner */}
+      <footer className="hidden md:flex shrink-0 h-10 bg-white border-t border-neutral-200 px-3 items-center justify-end z-20">
+        <button
+          type="button"
+          onClick={() => openSystem('contabil')}
+          title="Abrir BI Visão Contábil"
+          aria-label="Abrir BI Visão Contábil"
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-neutral-200 bg-neutral-50 hover:bg-teal-50 hover:border-teal-400 text-xs font-medium text-neutral-700 hover:text-teal-900 transition-colors whitespace-nowrap"
+        >
+          <Calculator className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+          <span>BI Visão Contábil</span>
+        </button>
+      </footer>
+
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Navegação principal"
-        className="md:hidden sticky bottom-0 z-30 bg-white border-t border-neutral-200 grid grid-cols-4 shrink-0 pb-[env(safe-area-inset-bottom)]"
+        className="md:hidden sticky bottom-0 z-30 bg-white border-t border-neutral-200 grid grid-cols-6 shrink-0 pb-[env(safe-area-inset-bottom)]"
       >
         {[
           { id: 'report' as WorkspaceView, label: 'Relatório', icon: BarChart3 },
@@ -1059,12 +1254,12 @@ export default function App() {
                 setActiveView(item.id);
                 setShowMobileInspector(false);
               }}
-              className={`relative py-2.5 flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+              className={`relative py-2.5 px-0.5 flex flex-col items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-medium transition-colors whitespace-nowrap ${
                 active ? 'text-amber-800 font-semibold' : 'text-neutral-500'
               }`}
             >
               {active && (
-                <span className="absolute top-0 left-4 right-4 h-[2px] rounded-b bg-amber-600" />
+                <span className="absolute top-0 left-2 right-2 h-[2px] rounded-b bg-amber-600" />
               )}
               <Icon className="w-4 h-4" />
               <span>{item.label}</span>
@@ -1074,10 +1269,30 @@ export default function App() {
         <button
           type="button"
           onClick={() => setShowImport(true)}
-          className="py-2.5 flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-neutral-500 active:text-amber-800"
+          className="py-2.5 px-0.5 flex flex-col items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-medium text-neutral-500 active:text-amber-800 whitespace-nowrap"
         >
           <Database className="w-4 h-4" />
           <span>Importar</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => openSystem('juridico')}
+          title="Abrir BI Visão Jurídica"
+          aria-label="Abrir BI Visão Jurídica"
+          className="py-2.5 px-0.5 flex flex-col items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-medium text-neutral-500 active:text-amber-800 whitespace-nowrap"
+        >
+          <Scale className="w-4 h-4" />
+          <span>Jurídico</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => openSystem('contabil')}
+          title="Abrir BI Visão Contábil"
+          aria-label="Abrir BI Visão Contábil"
+          className="py-2.5 px-0.5 flex flex-col items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-medium text-neutral-500 active:text-teal-800 whitespace-nowrap"
+        >
+          <Calculator className="w-4 h-4" />
+          <span>Contábil</span>
         </button>
       </nav>
 
@@ -1116,6 +1331,8 @@ export default function App() {
           {toast}
         </div>
       )}
+
+      {assistantNode}
     </div>
   );
 }

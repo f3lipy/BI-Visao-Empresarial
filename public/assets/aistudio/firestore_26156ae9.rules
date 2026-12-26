@@ -1,0 +1,253 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'oab', 'firmName', 'email', 'phone', 'city', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isOptionalString(data, 'oab', 40)
+        && isOptionalString(data, 'firmName', 120)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'city', 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'type', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'type', 'document', 'email', 'phone', 'city', 'state', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.type in ['PF', 'PJ']
+        && isOptionalString(data, 'document', 30)
+        && isOptionalString(data, 'email', 160)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'city', 80)
+        && isOptionalString(data, 'state', 2)
+        && isOptionalString(data, 'notes', 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCase(data, userId) {
+      return data.keys().hasAll(['ownerId', 'cnj', 'title', 'area', 'status', 'value', 'updates', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'cnj', 'title', 'clientId', 'opposingParty', 'area', 'court', 'status', 'value', 'responsible', 'notes', 'updates', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.cnj is string && data.cnj.size() >= 1 && data.cnj.size() <= 40
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isOptionalString(data, 'clientId', 128)
+        && isOptionalString(data, 'opposingParty', 160)
+        && data.area in ['Cível', 'Trabalhista', 'Família', 'Tributário', 'Criminal', 'Empresarial', 'Previdenciário']
+        && isOptionalString(data, 'court', 160)
+        && data.status in ['Em andamento', 'Aguardando julgamento', 'Suspenso', 'Arquivado']
+        && data.value is number && data.value >= 0 && data.value <= 100000000000
+        && isOptionalString(data, 'responsible', 120)
+        && isOptionalString(data, 'notes', 4000)
+        && data.updates is list && data.updates.size() <= 50
+        && (data.updates.size() == 0 || (
+          data.updates[0] is map
+          && data.updates[0].keys().hasAll(['id', 'date', 'description'])
+          && data.updates[0].keys().hasOnly(['id', 'date', 'description'])
+          && data.updates[0].id is string && data.updates[0].id.size() <= 128
+          && data.updates[0].date is string && data.updates[0].date.size() <= 10
+          && data.updates[0].description is string && data.updates[0].description.size() <= 2000
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvent(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'type', 'date', 'startTime', 'endTime', 'modality', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'type', 'date', 'startTime', 'endTime', 'modality', 'location', 'caseId', 'clientId', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.type in ['Audiência', 'Reunião', 'Atendimento', 'Diligência', 'Sustentação']
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.startTime is string && data.startTime.size() == 5 && data.startTime.matches('^\\d{2}:\\d{2}$')
+        && data.endTime is string && data.endTime.size() == 5 && data.endTime.matches('^\\d{2}:\\d{2}$')
+        && data.modality in ['Presencial', 'Virtual', 'Telefone']
+        && isOptionalString(data, 'location', 300)
+        && isOptionalString(data, 'caseId', 128)
+        && isOptionalString(data, 'clientId', 128)
+        && data.status in ['Agendado', 'Concluído', 'Cancelado']
+        && isOptionalString(data, 'notes', 3000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeadline(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'dueDate', 'priority', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'dueDate', 'baseDate', 'daysCount', 'countType', 'priority', 'caseId', 'clientId', 'completed', 'completedAt', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.dueDate is string && data.dueDate.size() == 10 && data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isOptionalString(data, 'baseDate', 10)
+        && (!('daysCount' in data) || (data.daysCount is number && data.daysCount >= 0 && data.daysCount <= 3650))
+        && (!('countType' in data) || data.countType in ['business', 'calendar'])
+        && data.priority in ['Fatal', 'Alta', 'Normal']
+        && isOptionalString(data, 'caseId', 128)
+        && isOptionalString(data, 'clientId', 128)
+        && data.completed is bool
+        && isOptionalString(data, 'completedAt', 10)
+        && isOptionalString(data, 'notes', 3000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 3. Per-user private profile (PII strictly owner-only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId) && isVerified();
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'oab', 'firmName', 'email', 'phone', 'city', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId) && isVerified();
+
+      // Subcollection: clients
+      match /clients/{clientId} {
+        allow get: if isValidId(userId) && isValidId(clientId) && isOwner(userId) && isVerified()
+          && resource.data.ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isVerified() && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(clientId)
+          && isOwner(userId) && isVerified()
+          && isValidClient(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(clientId)
+          && isOwner(userId) && isVerified()
+          && isValidClient(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'document', 'email', 'phone', 'city', 'state', 'notes', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(clientId) && isOwner(userId) && isVerified()
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: cases
+      match /cases/{caseId} {
+        allow get: if isValidId(userId) && isValidId(caseId) && isOwner(userId) && isVerified()
+          && resource.data.ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isVerified() && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(caseId)
+          && isOwner(userId) && isVerified()
+          && isValidCase(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(caseId)
+          && isOwner(userId) && isVerified()
+          && isValidCase(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['cnj', 'title', 'clientId', 'opposingParty', 'area', 'court', 'status', 'value', 'responsible', 'notes', 'updates', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(caseId) && isOwner(userId) && isVerified()
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: events
+      match /events/{eventId} {
+        allow get: if isValidId(userId) && isValidId(eventId) && isOwner(userId) && isVerified()
+          && resource.data.ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isVerified() && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(eventId)
+          && isOwner(userId) && isVerified()
+          && isValidEvent(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(eventId)
+          && isOwner(userId) && isVerified()
+          && isValidEvent(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'type', 'date', 'startTime', 'endTime', 'modality', 'location', 'caseId', 'clientId', 'status', 'notes', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(eventId) && isOwner(userId) && isVerified()
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // Subcollection: deadlines
+      match /deadlines/{deadlineId} {
+        allow get: if isValidId(userId) && isValidId(deadlineId) && isOwner(userId) && isVerified()
+          && resource.data.ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isVerified() && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(deadlineId)
+          && isOwner(userId) && isVerified()
+          && isValidDeadline(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(deadlineId)
+          && isOwner(userId) && isVerified()
+          && isValidDeadline(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dueDate', 'baseDate', 'daysCount', 'countType', 'priority', 'caseId', 'clientId', 'completed', 'completedAt', 'notes', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(deadlineId) && isOwner(userId) && isVerified()
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

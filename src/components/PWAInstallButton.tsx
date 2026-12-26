@@ -19,10 +19,6 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   if (isInstalled) return null;
 
-  // Compact header shortcut only renders when browser actually exposes native install prompt
-  // so it never crowds desktop/tablet headers unnecessarily.
-  if (variant === 'header' && !isInstallable) return null;
-
   const handleClick = async () => {
     if (isInstallable) {
       await install();
@@ -39,11 +35,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           type="button"
           onClick={handleClick}
           disabled={isInstalling}
-          title="Instalar BI Visão Empresarial no dispositivo"
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 ${className}`}
+          title="Instalar BI Visão no dispositivo"
+          aria-label="Instalar aplicativo"
+          className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-md border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 ${className}`}
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
-          <span>{isInstalling ? 'Instalando…' : 'Instalar app'}</span>
+          <span className="hidden sm:inline">{isInstalling ? 'Instalando…' : 'Instalar app'}</span>
         </button>
       );
     }

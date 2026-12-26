@@ -1,0 +1,6 @@
+{
+  "name": "Agenda Jurídica",
+  "description": "Sistema de gestão de agenda, audiências, prazos processuais, processos e clientes para escritórios de advocacia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
